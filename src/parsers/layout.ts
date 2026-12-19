@@ -1,17 +1,18 @@
 import { capLines } from '../text.js'
+import { stripCliNotices } from './devecocli.js'
 /**
  * Parse and query `ui layout` dumps: node lines, label matching and disambiguation,
  * tap targets, subtrees, and the JSON/step renderings the tools return.
  */
-/** Drop the spinner line and blank lines from a devecocli `ui layout` dump. */
+/** Drop the spinner line, blank lines and the CLI's own update notice from a `ui layout` dump. */
 export function cleanLayout(text: string): string {
-  return String(text || '').split(/\r?\n/).filter((l) => l.trim() !== '' && !/Dumping layout/i.test(l)).join('\n')
+  return stripCliNotices(String(text || '')).split(/\r?\n/).filter((l) => l.trim() !== '' && !/Dumping layout/i.test(l)).join('\n')
 }
 
 /**
  * One compact layout line: `Type [x1,y1,x2,y2] "text" [clickable] [scrollable] …`.
  * In practice: devecocli prints no node id in any mode (`--mode full` and
- * `--format json` included), so `emu_ui` assigns ids by position in the dump it just returned.
+ * `--format json` included), so `hmos_ui` assigns ids by position in the dump it just returned.
  */
 export interface LayoutLine {
   /** Leading widget type; empty for the bare root bounds line. */
@@ -23,6 +24,9 @@ export interface LayoutLine {
   /** Node rectangle area in px, used to prefer the innermost match. */
   area: number
   clickable: boolean
+  /** Press-and-hold only, or scrollable: a tap still does something there, unlike an inert Text. */
+  longClickable: boolean
+  scrollable: boolean
   /** Leading-space count; the dump nests children two spaces deeper than their parent. */
   indent: number
   raw: string
@@ -48,6 +52,8 @@ export function parseLayoutLine(raw: string): LayoutLine {
     bounds,
     area: bounds ? Math.abs((bounds[2] - bounds[0]) * (bounds[3] - bounds[1])) : Number.MAX_SAFE_INTEGER,
     clickable: /\bclickable\b/.test(raw),
+  longClickable: /\blongClickable\b/.test(raw),
+  scrollable: /\bscrollable\b/.test(raw),
     indent: raw.length - raw.trimStart().length,
     raw,
   }
@@ -91,6 +97,16 @@ export function tapPoint(target: LayoutLine, screenBottom: number): { x: number;
   return screenBottom > 0 && y > screenBottom * 0.95 ? { x, y: Math.round(y1 + (y2 - y1) / 6) } : { x, y }
 }
 
+/**
+ * Node text as it should be compared: trailing affordance glyphs and surrounding space are part of
+ * how a control is drawn, not of what it says ("保存 ›" and " 保存" both mean 保存). Only these two
+ * are removed — anything looser (a missing or a wrong character) would match text the caller never
+ * asked for, and no reply could say how far the guess went.
+ */
+export function comparableText(text: string): string {
+  return String(text ?? '').replace(/[\s›»>›]+$/u, '').trim()
+}
+
 /** One tappable candidate for a label: the matched text node and the control actually pressed. */
 export interface LabelMatch {
   /** Id (dump position) of the node whose text matched. */
@@ -112,11 +128,18 @@ export interface LabelMatch {
  * container it climbed to) collapse into a single candidate, so the count is a control count.
  */
 export function labelMatches(lines: LayoutLine[], label: string): LabelMatch[] {
-  const wanted = String(label ?? '')
+  const wanted = comparableText(label)
   if (!wanted) return []
-  const hits = lines.map((_, i) => i).filter((i) => lines[i].bounds && lines[i].text.includes(wanted))
-  if (!hits.length) return []
-  const rank = (i: number) => (lines[i].text === wanted ? 0 : 1) * 2 + (lines[i].clickable ? 0 : 1)
+  const text = (i: number) => comparableText(lines[i].text)
+  const all = lines.map((_, i) => i).filter((i) => lines[i].bounds && text(i).includes(wanted))
+  if (!all.length) return []
+  // An exact hit is what the caller named, so a mere containment is not a weaker candidate of the
+  // same label — it is another label that happens to hold these characters ("我的" hitting the
+  // TextInput "我的第一座宫殿"). Ranking them together still tapped the substring when it was
+  // clickable and the exact node was not, and the wrong control got pressed with no error.
+  const exactHits = all.filter((i) => text(i) === wanted)
+  const hits = exactHits.length ? exactHits : all
+  const rank = (i: number) => (text(i) === wanted ? 0 : 1) * 2 + (lines[i].clickable ? 0 : 1)
   hits.sort((a, b) => rank(a) - rank(b) || lines[a].area - lines[b].area)
   const seen = new Set<number>()
   const out: LabelMatch[] = []
@@ -125,7 +148,7 @@ export function labelMatches(lines: LayoutLine[], label: string): LabelMatch[] {
     const targetIndex = lines.indexOf(target)
     if (seen.has(targetIndex)) continue
     seen.add(targetIndex)
-    out.push({ id: i, line: lines[i], target, targetIndex, exact: lines[i].text === wanted })
+    out.push({ id: i, line: lines[i], target, targetIndex, exact: text(i) === wanted })
   }
   return out
 }
@@ -139,8 +162,14 @@ export function labelMatches(lines: LayoutLine[], label: string): LabelMatch[] {
 export function candidateList(lines: LayoutLine[], matches: LabelMatch[], cap = 5) {
   return matches.slice(0, cap).map((m, index) => {
     const label = nodeLabel(lines, m.id) || nodeLabel(lines, m.targetIndex)
-    const at = ancestorLabels(lines, m.targetIndex).find((text) => text !== label) ?? ''
-    return { index, label, ...(at ? { at } : {}), bounds: m.target.bounds }
+    // The breadcrumb ends at this control, so the last entry is the label itself, not the card it
+    // sits in. On a list page every card's breadcrumb joins the same page-level container, whose
+    // first text is card one's title, so asking for "the first entry that is not the label" named
+    // card one for all of them. What identifies a candidate is the innermost text ABOVE the control
+    // — the card title directly over it — not whatever the page inherits from its first child.
+    const above = ancestorLabels(lines, m.targetIndex).filter((text) => text !== label)
+    const at = above[above.length - 1] ?? ''
+    return { index, label, ...(at ? { at } : {}), exact: m.exact, bounds: m.target.bounds }
   })
 }
 
@@ -245,6 +274,19 @@ export function ancestorLabels(lines: LayoutLine[], index: number, limit = 3): s
   return chain.reverse()
 }
 
+/** Depth of each line by containment: how many earlier lines hold its rectangle. */
+function boxDepths(lines: LayoutLine[]): number[] {
+  return lines.map((line, index) => {
+    if (!line.bounds) return 0
+    let depth = 0
+    for (let i = 0; i < index; i += 1) {
+      const box = lines[i].bounds
+      if (box && box[0] <= line.bounds[0] && box[1] <= line.bounds[1] && box[2] >= line.bounds[2] && box[3] >= line.bounds[3]) depth += 1
+    }
+    return depth
+  })
+}
+
 /**
  * Text that identifies the page currently showing, used to answer "which page am I on" after a
  * tap. Prefers the shallowest text inside a `NavDestination` subtree (the page's own header), then
@@ -272,19 +314,40 @@ export function pageTitle(lines: LayoutLine[]): string {
   // gets `page: null`.
   const bottom = lines.reduce((max, l) => (l.bounds ? Math.max(max, l.bounds[3]) : max), 0)
   const band = bottom * 0.2
-  const first = lines.find((l) => l.text && l.bounds && l.bounds[1] < band && !/^\d+$/.test(l.text.trim()))
-  return first && first.indent <= 2 ? first.text : ''
+  // A header title is often wrapped in a container (an icon+title Row, a clickable back-area
+  // Button), so the words sit one level below the row that carries them. Looking only at lines with
+  // text therefore missed the page name on any default-mode dump: the emulator's "编辑" page answered
+  // `page: null` while the same screen at `depth:2` answered correctly, and a default `layout` is
+  // what a caller most often runs. A container whose own row has no text is descended into; a row
+  // that does carry words still answers for itself, exactly as before.
+  const inBand = (l: LayoutLine) => l.text && l.bounds && l.bounds[1] < band && !/^\d+$/.test(l.text.trim())
+  let first = lines.find((l) => inBand(l) && l.indent <= 2)
+  if (!first) {
+    const row = lines.findIndex((l) => l.bounds && l.bounds[1] < band && l.indent <= 2)
+    if (row >= 0) {
+      const indent = lines[row].indent
+      for (let i = row + 1; i < lines.length; i += 1) {
+        if (lines[i].indent <= indent) break
+        if (inBand(lines[i]) && lines[i].indent <= indent + 2) { first = lines[i]; break }
+      }
+    }
+  }
+  return first && first.indent <= 4 ? first.text : ''
 }
 
 /** Flat JSON view. Cheaper than devecocli's nested `--format json` and it carries our ids. */
 export function layoutJson(rows: { index: number; line: LayoutLine }[], lines: LayoutLine[] = []): any[] {
+  // Depth comes from containment, not from the dump's indentation: devecocli indents rows
+  // inconsistently within one screen, so `indent / 2` showed a card at the same depth as the row
+  // above it while nesting it two levels deep.
+  const depths = lines.length > 0 ? boxDepths(lines) : []
   return rows.map(({ index, line }) => {
     const label = lines.length > 0 ? nodeLabel(lines, index) : line.text
     return {
       id: index,
       type: line.type,
       bounds: line.bounds,
-      depth: Math.floor(line.indent / 2),
+      depth: depths[index] ?? Math.floor(line.indent / 2),
       clickable: line.clickable,
       ...(line.text ? { text: line.text } : {}),
       // An inherited label (the text lives in a child) is what tells the caller what it matched.

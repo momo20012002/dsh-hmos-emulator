@@ -1,0 +1,566 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`live devecocli output (run after a CLI upgrade) > still describes the flags the plugin builds argv from 1`] = `
+[
+  {
+    "command": "ui layout --help",
+    "text": "Usage: devecocli ui layout [options]
+
+Inspect on-screen node(s) for UI testing
+
+Options:
+  --device <name|serial>  Target device (name or serial)
+  --id <id>               Layout node id
+  --window <windowId>     Target window id
+  --all-windows           Include all windows (mutually exclusive with --window)
+  --depth <n>             Tree depth limit (0=unlimited, 1=root only,
+                          2=root+children) (default: 0)
+  --format <format>       Output format (choices: "default", "json", default:
+                          "default")
+  --mode <mode>           Output mode: full | simplified (choices: "full",
+                          "simplified", default: "simplified")
+  -h, --help              display help for command
+",
+  },
+  {
+    "command": "log --help",
+    "text": "Usage: devecocli log [options]
+
+Obtain device application logs
+
+Options:
+  --device <device>            Target device (name or serial)
+  --crash                      Only obtain crash logs
+  --stack                      Analyze a local sample stack file (requires
+                               --path)
+  --path <path>                Local fault log file or directory to analyze
+                               (requires --crash or --stack)
+  --format <format>            Output format: default, json, report (plus hilog
+                               with --crash)
+  --limit <num>                Max hotspots shown by --stack
+  --level <level>              Log level filter: D, I, W, E, F
+  --bundle-name <bundle-name>  Filter by application bundle name
+  --keyword <keyword>          Keyword filter
+  --tail <num>                 Show only the latest N log lines
+  --from <start>               Start offset from now, e.g. 30s, 5m, 2.5m, or 120
+  --to <end>                   End offset from now, e.g. 30s, 5m, 2.5m, or 120
+  --follow                     Follow the log stream in real-time.
+  -h, --help                   display help for command
+",
+  },
+  {
+    "command": "device app --help",
+    "text": "Usage: devecocli device app [options] [command]
+
+Manage apps on a connected device
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  list [options]                List installed apps
+  foreground [options]          Show current foreground app info
+  info [options] <bundleName>   Show app info
+  start [options]               Start an app on the device
+  install [options] [files...]  Install package(s) on the device
+  uninstall [options]           Uninstall an app from the device
+  stop [options]                Stop an app on the device
+  clearcache [options]          Clear app cache on the device
+  cleardata [options]           Clear app data on the device
+  help [command]                display help for command
+",
+  },
+]
+`;
+
+exports[`real CLI captures > pins the parsed real layout dump line by line 1`] = `
+[
+  {
+    "area": 3769920,
+    "bounds": [
+      0,
+      0,
+      1320,
+      2856,
+    ],
+    "clickable": false,
+    "indent": 0,
+    "longClickable": false,
+    "raw": "[0,0,1320,2856]",
+    "scrollable": false,
+    "text": "",
+    "type": "",
+  },
+  {
+    "area": 187395,
+    "bounds": [
+      56,
+      164,
+      1265,
+      319,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": true,
+    "raw": "  TextInput [56,164,1265,319] clickable longClickable scrollable",
+    "scrollable": true,
+    "text": "",
+    "type": "TextInput",
+  },
+  {
+    "area": 7056,
+    "bounds": [
+      1131,
+      199,
+      1215,
+      283,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Image [1131,199,1215,283] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Image",
+  },
+  {
+    "area": 3072960,
+    "bounds": [
+      0,
+      360,
+      1320,
+      2688,
+    ],
+    "clickable": false,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Scroll [0,360,1320,2688] scrollable",
+    "scrollable": true,
+    "text": "",
+    "type": "Scroll",
+  },
+  {
+    "area": 710304,
+    "bounds": [
+      56,
+      360,
+      1264,
+      948,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Swiper [56,360,1264,948] scrollable",
+    "scrollable": true,
+    "text": "",
+    "type": "Swiper",
+  },
+  {
+    "area": 4900,
+    "bounds": [
+      231,
+      1046,
+      281,
+      1144,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [231,1046,281,1144] "0"",
+    "scrollable": false,
+    "text": "0",
+    "type": "Text",
+  },
+  {
+    "area": 6223,
+    "bounds": [
+      193,
+      1158,
+      320,
+      1207,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [193,1158,320,1207] "样本一"",
+    "scrollable": false,
+    "text": "样本一",
+    "type": "Text",
+  },
+  {
+    "area": 4900,
+    "bounds": [
+      635,
+      1046,
+      685,
+      1144,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [635,1046,685,1144] "0"",
+    "scrollable": false,
+    "text": "0",
+    "type": "Text",
+  },
+  {
+    "area": 8281,
+    "bounds": [
+      576,
+      1158,
+      745,
+      1207,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [576,1158,745,1207] "样本二"",
+    "scrollable": false,
+    "text": "样本二",
+    "type": "Text",
+  },
+  {
+    "area": 4900,
+    "bounds": [
+      1039,
+      1046,
+      1089,
+      1144,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [1039,1046,1089,1144] "0"",
+    "scrollable": false,
+    "text": "0",
+    "type": "Text",
+  },
+  {
+    "area": 8281,
+    "bounds": [
+      980,
+      1158,
+      1149,
+      1207,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [980,1158,1149,1207] "样本三"",
+    "scrollable": false,
+    "text": "样本三",
+    "type": "Text",
+  },
+  {
+    "area": 61965,
+    "bounds": [
+      112,
+      1361,
+      355,
+      1616,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Column [112,1361,355,1616] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 61965,
+    "bounds": [
+      397,
+      1361,
+      640,
+      1616,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Column [397,1361,640,1616] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 61965,
+    "bounds": [
+      681,
+      1361,
+      924,
+      1616,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Column [681,1361,924,1616] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 61965,
+    "bounds": [
+      966,
+      1361,
+      1209,
+      1616,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Column [966,1361,1209,1616] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 291536,
+    "bounds": [
+      112,
+      1798,
+      1208,
+      2064,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Row [112,1798,1208,2064] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Row",
+  },
+  {
+    "area": 291536,
+    "bounds": [
+      112,
+      2068,
+      1208,
+      2334,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Row [112,2068,1208,2334] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Row",
+  },
+  {
+    "area": 291536,
+    "bounds": [
+      112,
+      2337,
+      1208,
+      2603,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Row [112,2337,1208,2603] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Row",
+  },
+  {
+    "area": 88776,
+    "bounds": [
+      112,
+      2607,
+      1208,
+      2688,
+    ],
+    "clickable": true,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Row [112,2607,1208,2688] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Row",
+  },
+  {
+    "area": 55440,
+    "bounds": [
+      0,
+      2688,
+      330,
+      2856,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Column [0,2688,330,2856] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 4851,
+    "bounds": [
+      116,
+      2807,
+      215,
+      2856,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [116,2807,215,2856] "样本四"",
+    "scrollable": false,
+    "text": "样本四",
+    "type": "Text",
+  },
+  {
+    "area": 55440,
+    "bounds": [
+      330,
+      2688,
+      660,
+      2856,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Column [330,2688,660,2856] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 4851,
+    "bounds": [
+      446,
+      2807,
+      545,
+      2856,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [446,2807,545,2856] "样本五"",
+    "scrollable": false,
+    "text": "样本五",
+    "type": "Text",
+  },
+  {
+    "area": 55440,
+    "bounds": [
+      660,
+      2688,
+      990,
+      2856,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Column [660,2688,990,2856] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 4851,
+    "bounds": [
+      776,
+      2807,
+      875,
+      2856,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [776,2807,875,2856] "样本六"",
+    "scrollable": false,
+    "text": "样本六",
+    "type": "Text",
+  },
+  {
+    "area": 55440,
+    "bounds": [
+      990,
+      2688,
+      1320,
+      2856,
+    ],
+    "clickable": true,
+    "indent": 2,
+    "longClickable": false,
+    "raw": "  Column [990,2688,1320,2856] clickable",
+    "scrollable": false,
+    "text": "",
+    "type": "Column",
+  },
+  {
+    "area": 4851,
+    "bounds": [
+      1106,
+      2807,
+      1205,
+      2856,
+    ],
+    "clickable": false,
+    "indent": 4,
+    "longClickable": false,
+    "raw": "    Text [1106,2807,1205,2856] "样本七"",
+    "scrollable": false,
+    "text": "样本七",
+    "type": "Text",
+  },
+]
+`;
+
+exports[`real CLI captures > pins the whole stored capture, not only its key sets, so a re-capture is reviewable 1`] = `
+{
+  "device": [
+    {
+      "deviceType": "phone",
+      "kind": "emulator",
+      "name": "Pura 90",
+      "serial": "127.0.0.1:5555",
+    },
+  ],
+  "emulator": [
+    {
+      "deviceType": "phone",
+      "name": "Pura 90",
+      "osVersion": "HarmonyOS 6.1.1(24)",
+      "serial": "127.0.0.1:5555",
+      "status": "running",
+    },
+    {
+      "deviceType": "phone",
+      "name": "Pura X View",
+      "osVersion": "HarmonyOS 7.0.0(26.0.0)",
+      "serial": null,
+      "status": "stopped",
+    },
+  ],
+  "images": [
+    {
+      "SoftWareVersion": "7.0.0.107",
+      "deviceType": "2in1",
+      "downloaded": "false",
+      "osVersion": "HarmonyOS 7.0.0(26.0.0)",
+      "releaseType": "Release",
+      "upgradable": "false",
+    },
+    {
+      "SoftWareVersion": "7.0.0.107",
+      "deviceType": "2in1 Foldable",
+      "downloaded": "false",
+      "osVersion": "HarmonyOS 7.0.0(26.0.0)",
+      "releaseType": "Release",
+      "upgradable": "false",
+    },
+    {
+      "SoftWareVersion": "7.0.0.107",
+      "deviceType": "phone",
+      "downloaded": "false",
+      "osVersion": "HarmonyOS 7.0.0(26.0.0)",
+      "releaseType": "Release",
+      "upgradable": "false",
+    },
+  ],
+}
+`;
