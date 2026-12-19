@@ -141,6 +141,23 @@ export function readModules(project: string): string[] {
 }
 
 /**
+ * The app's bundle name from `AppScope/app.json5`; '' when the project does not carry one. Needed to
+ * scope a device log to the app: a hilog record names its process and tag, never the bundle, so the
+ * CLI's `--bundle-name` is the only way to drop the system processes' own ERROR lines (measured: an
+ * idle emulator prints E lines from QosManager/CONCUR every few seconds).
+ */
+export function bundleNameOf(project: string): string {
+  const file = join(project, 'AppScope', 'app.json5')
+  if (!existsSync(file)) return ''
+  try {
+    const cfg = JSON.parse(stripJson5(readFileSync(file, 'utf8')))
+    return typeof cfg?.app?.bundleName === 'string' ? cfg.app.bundleName.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
  * The project root a model tool should act on. An absolute path is taken as given; a relative one
  * is resolved against the **session workspace** — the same base screenshots use — instead of the
  * host process's cwd, which is wherever `dsh web` happened to start. A relative `projectPath` used

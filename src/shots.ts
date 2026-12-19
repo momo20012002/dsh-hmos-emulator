@@ -72,7 +72,7 @@ export async function attachmentRefForImage(ctx, filePath) {
 /** Prefix of every screenshot this plugin writes on its own initiative. */
 export const AUTO_SHOT_PREFIX = 'auto-'
 /**
- * Prefix of the captures the **model tools** write on their own initiative (`emu_ui screenshot`).
+ * Prefix of the captures the **model tools** write on their own initiative (`hmos_ui screenshot`).
  * They are named apart from `hmos-shot-*` for one reason: only a file the plugin knows it created
  * may ever be pruned. The user's own shots go through the panel and keep the `hmos-shot-*` name, so
  * "never auto-delete a hand-taken shot" is enforced by the name, not by a heuristic.

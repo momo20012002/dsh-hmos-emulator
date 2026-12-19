@@ -1,13 +1,16 @@
 import { resolveDevecoCli, runCli } from '../toolchain.js'
+import { stripCliNotices } from '../parsers/devecocli.js'
 import { sliceText, tailText } from '../text.js'
 import { TOOL_OUT_SCHEMA, toolRender } from '../shots.js'
 import type { ToolDeps } from './deps.js'
 /** Offline DevEco documentation search and read. */
 
+const cliAnswer = stripCliNotices
+
 export function makeHmosDocs(_deps: ToolDeps) {
   return {
       name: 'hmos_docs',
-      description: 'Search/read the official HarmonyOS docs via devecocli docs (offline local set). search: compact id/title/snippet; read: one document, pageable.',
+      description: 'Search/read the official HarmonyOS docs via devecocli docs (local set; the first call after an upgrade may prepare it). search: compact id/title/snippet; read: one document, pageable.',
       parameters: {
         type: 'object',
         properties: {
@@ -27,13 +30,13 @@ export function makeHmosDocs(_deps: ToolDeps) {
         const action = String(args?.action || '')
         if (action === 'search') {
           const keywords = typeof args?.keywords === 'string' ? args.keywords.trim() : ''
-          if (!keywords) return { ok: false, error: 'keywords is required' }
+          if (!keywords) return { ok: false, error: 'search 需要 keywords:要搜的词' }
           const limit = Number.isFinite(args?.limit) ? Math.max(1, Math.min(20, args.limit)) : 5
           const argv = [process.execPath, cli, 'docs', 'search', keywords, '--limit', String(limit)]
           const r = await runCli(argv, { timeoutMs: 60000 })
-          if (r.code !== 0) return { ok: false, error: tailText(r.output, 6) }
+          if (r.code !== 0) return { ok: false, error: tailText(cliAnswer(r.output), 6) }
           // Entries look like "<documentId>\n  Title: ...\n  Content: ...", separated by blank lines.
-          const entries = r.output.split(/\n\s*\n/).map((chunk) => {
+          const entries = cliAnswer(r.output).split(/\n\s*\n/).map((chunk) => {
             const lines = chunk.split(/\r?\n/).filter((line) => line.trim() !== '')
             if (lines.length === 0) return null
             const id = lines[0].trim()
@@ -49,8 +52,8 @@ export function makeHmosDocs(_deps: ToolDeps) {
           const opened: any[] = []
           for (const entry of entries.slice(0, open)) {
             const read = await runCli([process.execPath, cli, 'docs', 'read', entry.id], { timeoutMs: 60000 })
-            if (read.code !== 0) { opened.push({ id: entry.id, error: tailText(read.output, 3) }); continue }
-            const slice = sliceText(read.output.trim(), 0, 8000)
+            if (read.code !== 0) { opened.push({ id: entry.id, error: tailText(cliAnswer(read.output), 3) }); continue }
+            const slice = sliceText(cliAnswer(read.output).trim(), 0, 8000)
             opened.push({
               id: entry.id, title: entry.title, total: slice.total,
               ...(slice.nextOffset === null ? {} : { nextOffset: slice.nextOffset }),
@@ -61,12 +64,12 @@ export function makeHmosDocs(_deps: ToolDeps) {
         }
         if (action === 'read') {
           const documentId = typeof args?.documentId === 'string' ? args.documentId.trim() : ''
-          if (!documentId) return { ok: false, error: 'documentId is required' }
+          if (!documentId) return { ok: false, error: 'read 需要 documentId:search 结果里的 id' }
           const r = await runCli([process.execPath, cli, 'docs', 'read', documentId], { timeoutMs: 60000 })
-          if (r.code !== 0) return { ok: false, error: tailText(r.output, 6) }
+          if (r.code !== 0) return { ok: false, error: tailText(cliAnswer(r.output), 6) }
           const offset = Number.isFinite(args?.offset) ? Math.max(0, Math.floor(args.offset)) : 0
           const limit = Number.isFinite(args?.limit) ? Math.max(500, Math.min(20000, Math.floor(args.limit))) : 8000
-          const slice = sliceText(r.output.trim(), offset, limit)
+          const slice = sliceText(cliAnswer(r.output).trim(), offset, limit)
           return {
             ok: true,
             documentId,
@@ -77,7 +80,7 @@ export function makeHmosDocs(_deps: ToolDeps) {
             text: slice.text,
           }
         }
-        return { ok: false, error: `unknown action ${action}` }
+        return { ok: false, error: `unknown action ${action};可用:search, read。` }
       },
   }
 }

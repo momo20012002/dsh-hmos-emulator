@@ -8,7 +8,7 @@ import { loggerOf } from './log.js'
  *
  * Turns better-sidebar tab actions into real local work: toolchain discovery,
  * emulator start/stop, device listing, project browsing, build+deploy, screenshots,
- * and one compact set of model tools (emu, emu_ui, hmos_deploy, hmos_log, hmos_docs) so an
+ * and one compact set of model tools (hmos_emu, hmos_ui, hmos_deploy, hmos_log, hmos_docs) so an
  * agent can drive the emulator, deploy, read logs and consult the DevEco docs directly.
  *
  * The client calls this module over same-origin HTTP JSON (prefix /dsh-hmos-emulator/api)
@@ -22,15 +22,17 @@ import { loggerOf } from './log.js'
 export { capLines, diffLines, sliceText } from './text.js'
 export { cropPng, decodePng, diffPng, encodePng } from './png.js'
 export type { DecodedPng } from './png.js'
-export { deployPhase, pageMissingHint, parseBuildErrors, parseLogLines, stripAnsi } from './parsers/devecocli.js'
-export type { BuildError, LogLine } from './parsers/devecocli.js'
+export { collectLogFaults, deployPhase, pageMissingHint, parseBuildErrors, parseLogLines, parseSmoke, stripAnsi, stripCliNotices } from './parsers/devecocli.js'
+export type { BuildError, LogFault, LogLine, SmokeResult } from './parsers/devecocli.js'
+export { VERIFY_WAIT_MAX_MS, VERIFY_WAIT_MS, verifyWaitOf } from './verify.js'
+export { analyzeFaultLog, faultLogPathOf } from './faultlog.js'
 export { fixStats, lintOutcome, parseLintTable } from './parsers/lint.js'
 export type { LintFinding, LintSummary } from './parsers/lint.js'
 export { ancestorLabels, labelMatches, layoutJson, nodeLabel, pageTitle, parseLayoutLine } from './parsers/layout.js'
 export type { LabelMatch, LayoutLine } from './parsers/layout.js'
 export { fenceAuthorities, isTrustedRequest } from './http.js'
 export { stepSummary } from './tools/emu-ui.js'
-export { cliChannel, cliFromWrapper, cliInstallSpec, cliUpdateChannel, devecoCliHint, npmCommand, npmInvocation, versionFromOutput } from './toolchain.js'
+export { cliChannel, cliFromWrapper, cliInstallSpec, cliUpdateChannel, devecoCliHint, npmCommand, npmInvocation, parseJsonResult, versionFromOutput } from './toolchain.js'
 export type { CliChannel } from './toolchain.js'
 export { sessionWorkspace } from './workspace.js'
 export { changedCodeFiles, lintScope, untrackedCodeFiles } from './git.js'

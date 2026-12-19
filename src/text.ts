@@ -16,7 +16,7 @@ export function tailText(text, n) {
 
 /**
  * Cap a rendered tree by LINE count, never by characters: a character cap slices a line in half and
- * leaves a fragment that reads like a node. The note names `depth` and `filter`, both real emu_ui
+ * leaves a fragment that reads like a node. The note names `depth` and `filter`, both real hmos_ui
  * parameters.
  */
 export function capLines(lines: string[], max = 80): string[] {

@@ -686,7 +686,7 @@ export function createApi() {
     // The name records who owns the file, and that is the whole safety argument — a hand-taken
     // shot must never be deleted by the tool:
     //   auto-<reason>-…  a shot this plugin took because something just failed → pruned to SHOT_KEEP.
-    //   tool-…           a shot a model tool took (`emu_ui screenshot` / `observe`) → pruned to SHOT_KEEP.
+    //   tool-…           a shot a model tool took (`hmos_ui screenshot` / `observe`) → pruned to SHOT_KEEP.
     //   hmos-shot-…      the panel's shot, i.e. the user's own → never matched by any prune.
     // A caller cannot claim `tool` over HTTP: the route strips the field, so the only way to reach
     // the two pruned prefixes is plugin code that knows it created the file.
