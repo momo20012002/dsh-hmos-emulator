@@ -1,5 +1,5 @@
 import { ensureImageReady, firstRunningSerial, parseJsonArray, resolveDevecoCli, runCli, throwIfAborted, waitDeviceReady } from '../toolchain.js'
-import { stripAnsi } from '../parsers/devecocli.js'
+import { stripCliNotices } from '../parsers/devecocli.js'
 import { tailText } from '../text.js'
 import { TOOL_OUT_SCHEMA, toolRender } from '../shots.js'
 import type { ToolDeps } from './deps.js'
@@ -42,8 +42,10 @@ function suppliedButNotNumber(value: unknown): boolean {
 
 export function makeEmu(_deps: ToolDeps) {
   return {
-      name: 'emu',
-      description: 'Emulator instances: list, start, stop — plus controls for a running one (rotate, power, volume, battery, geolocation, shake, fold, scene).',
+      name: 'hmos_emu',
+      // The first clause names what this acts on, because that is the choice a caller makes before
+      // reading a single parameter: the machine, never the controls on its screen (that is hmos_ui).
+      description: 'The emulator machine itself: instances (list, start, stop) and their hardware (rotate, power, volume, battery, geolocation, shake, fold, scene). Emulator only — a physical device is not listed here, and nothing on the screen is touched; use hmos_ui for that.',
       parameters: {
         type: 'object',
         properties: {
@@ -74,38 +76,38 @@ export function makeEmu(_deps: ToolDeps) {
         // The action comes first: without it, an unknown one would be answered as a missing instance
         // name, which names the wrong mistake.
         if (!['list', 'start', 'stop', ...CONTROL_ACTIONS].includes(action)) {
-          return { ok: false, error: `unknown action ${action}` }
+          return { ok: false, error: `unknown action ${action};可用:list, start, stop, ${CONTROL_ACTIONS.join(', ')}。` }
         }
         if (action === 'list') {
           const r = await runCli([process.execPath, cli, 'emulator', 'list', '--format', 'json'], { timeoutMs: 30000, signal: exec?.signal })
           const instances = parseJsonArray(r.output).map((it) => ({ name: it.name, status: it.status, serial: it.serial ?? null, osVersion: it.osVersion }))
-          return { ok: r.code === 0, instances, error: r.code === 0 ? '' : tailText(stripAnsi(r.output), 5) }
+          return { ok: r.code === 0, instances, ...(r.code === 0 ? {} : { error: tailText(stripCliNotices(r.output), 5) }) }
         }
         // Controls and stop take an instance name or its serial, and both honour the same default the
         // other tools use; only `start` genuinely needs a name, since a serial cannot launch one.
         const name = asText(args?.name) || (action === 'start' ? '' : await firstRunningSerial(cli))
         if (CONTROL_ACTIONS.includes(action)) {
-          if (!name) return { ok: false, action, error: `no running emulator to ${action}; pass name, or start one with emu {action:"start", name:"<instance>"}` }
+          if (!name) return { ok: false, action, error: `没有正在运行的模拟器可 ${action}:传 name,或先 hmos_emu {action:"start", name:"<实例名>"}` }
           const argv = [process.execPath, cli, 'emulator', action, '--target', name]
           if (action === 'rotate' || action === 'volume') {
             const direction = asText(args?.direction)
-            if (!direction) return { ok: false, action, error: `direction is required for ${action}: rotate takes left|right, volume takes up|down` }
+            if (!direction) return { ok: false, action, error: `${action} 需要 direction:rotate 取 left|right,volume 取 up|down` }
             // The CLI narrows each verb to its own two choices, so a cross pairing (`volume left`) is
             // rejected by it after a spawn; saying so here costs one comparison and no round trip.
             const allowed = action === 'rotate' ? ['left', 'right'] : ['up', 'down']
-            if (!allowed.includes(direction)) return { ok: false, action, error: `${action} takes ${allowed.join('|')}, not ${direction}` }
+            if (!allowed.includes(direction)) return { ok: false, action, error: `${action} 只接受 ${allowed.join('|')},收到 ${direction}` }
             argv.push(direction)
           }
           if (action === 'battery') {
-            if (suppliedButNotNumber(args?.level)) return { ok: false, action, error: `level must be a number, got ${JSON.stringify(args?.level)}` }
+            if (suppliedButNotNumber(args?.level)) return { ok: false, action, error: `level 要是数字,收到 ${JSON.stringify(args?.level)}` }
             const level = asNumber(args?.level)
             const status = asText(args?.status)
-            if (level === undefined && !status) return { ok: false, action, error: 'battery needs level (0-100), status (charging|discharging), or both' }
+            if (level === undefined && !status) return { ok: false, action, error: 'battery 需要 level(0-100)、status(charging|discharging),或两者都给' }
             // Validated here the way `direction` is above: the CLI refuses both of these anyway, after a
             // spawn and in its own words, and a range the caller can be told about costs no round trip.
-            if (level !== undefined && (level < 0 || level > 100)) return { ok: false, action, error: `level must be within 0-100, got ${level}` }
+            if (level !== undefined && (level < 0 || level > 100)) return { ok: false, action, error: `level 要在 0-100 之间,收到 ${level}` }
             const allowedStatus = ['charging', 'discharging']
-            if (status && !allowedStatus.includes(status)) return { ok: false, action, error: `status takes ${allowedStatus.join('|')}, not ${status}` }
+            if (status && !allowedStatus.includes(status)) return { ok: false, action, error: `status 只接受 ${allowedStatus.join('|')},收到 ${status}` }
             if (level !== undefined) argv.push('--level', String(level))
             if (status) argv.push('--status', status)
           }
@@ -116,7 +118,7 @@ export function makeEmu(_deps: ToolDeps) {
             // position and still report success.
             const named: [string, unknown][] = [['longitude', args?.longitude], ['latitude', args?.latitude], ['altitude', args?.altitude], ['heading', args?.heading]]
             for (const [key, value] of named) {
-              if (suppliedButNotNumber(value)) return { ok: false, action, error: `${key} must be a number, got ${JSON.stringify(value)}` }
+              if (suppliedButNotNumber(value)) return { ok: false, action, error: `${key} 要是数字,收到 ${JSON.stringify(value)}` }
             }
             const parts: [string, number | undefined][] = [
               ['--longitude', asNumber(args?.longitude)],
@@ -125,7 +127,7 @@ export function makeEmu(_deps: ToolDeps) {
               ['--direction', asNumber(args?.heading)],
             ]
             if (parts.every(([, value]) => value === undefined)) {
-              return { ok: false, action, error: 'geolocation needs at least one of longitude, latitude, altitude, heading' }
+              return { ok: false, action, error: 'geolocation 至少要给 longitude、latitude、altitude、heading 里的一个' }
             }
             for (const [flag, value] of parts) if (value !== undefined) argv.push(flag, String(value))
           }
@@ -134,19 +136,19 @@ export function makeEmu(_deps: ToolDeps) {
             // mapping — printed with the request — rather than by a list kept here that could go stale. The
             // three motion scenes are fixed and named in the parameter.
             const value = asText(action === 'fold' ? args?.state : args?.type)
-            if (!value) return { ok: false, action, error: `${action} needs ${action === 'fold' ? 'state: the folded shape (e.g. open, half-open, close)' : 'type: outdoorRunning, outdoorCycling or drivingNavigation'}` }
+            if (!value) return { ok: false, action, error: `${action} 需要 ${action === 'fold' ? 'state:折叠形态(如 open、half-open、close)' : 'type:outdoorRunning、outdoorCycling 或 drivingNavigation'}` }
             argv.push(value)
           }
           const r = await runCli(argv, { timeoutMs: 60000, signal: exec?.signal })
-          return { ok: r.code === 0, action, target: name, code: r.code, error: r.code === 0 ? '' : tailText(stripAnsi(r.output), 5) }
+          return { ok: r.code === 0, action, target: name, code: r.code, ...(r.code === 0 ? {} : { error: tailText(stripCliNotices(r.output), 5) }) }
         }
-        if (!name) return { ok: false, error: 'name is required to start an instance' }
+        if (!name) return { ok: false, error: 'start 需要 name:要启动的模拟器实例名' }
         if (action === 'start') {
           try { await ensureImageReady(cli, name, exec?.signal) } catch (error) { return { ok: false, stage: 'image', error: error instanceof Error ? error.message : String(error), code: error?.code } }
           const r = await runCli([process.execPath, cli, 'emulator', 'start', name], { timeoutMs: 240000, signal: exec?.signal })
-          if (r.code !== 0) return { ok: false, stage: 'start', code: r.code, error: tailText(stripAnsi(r.output), 8) }
+          if (r.code !== 0) return { ok: false, stage: 'start', code: r.code, error: tailText(stripCliNotices(r.output), 8) }
           const { ready, serial, aborted } = await waitDeviceReady(cli, name, { signal: exec?.signal })
-          return { ok: !aborted, aborted, ready, serial, error: aborted ? 'tool call aborted' : '' }
+          return { ok: !aborted, aborted, ready, serial, ...(aborted ? { error: 'tool call aborted' } : {}) }
         }
         if (action === 'stop') {
           // `emulator stop <unknown>` exits 0 without touching anything, so the exit code alone reports a
@@ -157,9 +159,9 @@ export function makeEmu(_deps: ToolDeps) {
             return { ok: false, action, target: name, code: 1, error: `未找到模拟器实例“${name}”:emulator list 里没有这个名字或串号。` }
           }
           const r = await runCli([process.execPath, cli, 'emulator', 'stop', name], { timeoutMs: 60000, signal: exec?.signal })
-          return { ok: r.code === 0, code: r.code, error: r.code === 0 ? '' : tailText(stripAnsi(r.output), 5) }
+          return { ok: r.code === 0, code: r.code, ...(r.code === 0 ? {} : { error: tailText(stripCliNotices(r.output), 5) }) }
         }
-        return { ok: false, error: `unknown action ${action}` }
+        return { ok: false, action, error: `unknown action ${action};可用:list, start, stop, ${CONTROL_ACTIONS.join(', ')}。` }
       },
   }
 }
