@@ -34,7 +34,7 @@ function asBool(value: unknown): boolean {
 export function makeHmosSetup(_deps: ToolDeps) {
   return {
       name: 'hmos_setup',
-      description: 'Call this only when the user explicitly asks for one of these jobs — never on your own initiative, and never as a guess at what a project seems to need. app: create a project. sign: sign an existing project. create-instance / delete-instance: add or remove an emulator instance. System images are not handled here: they are hundreds of megabytes, so ask the user to fetch one.',
+      description: 'Call this only when the user explicitly asks for one of these jobs — never on your own initiative, and never as a guess at what a project seems to need. app: create a project. sign: sign an existing project. create-instance / delete-instance: add or remove an emulator instance. System images are not handled here.',
       parameters: {
         type: 'object',
         properties: {
@@ -60,7 +60,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
         const cli = resolveDevecoCli()
         if (!cli) return { ok: false, error: 'devecocli not found; install @deveco/deveco-cli or set DSH_HMOS_DEVECO_CLI' }
         const action = String(args?.action || '')
-        if (!SETUP_ACTIONS.includes(action)) return { ok: false, error: `unknown action ${action}` }
+        if (!SETUP_ACTIONS.includes(action)) return { ok: false, action, error: `unknown action ${action};可用:${SETUP_ACTIONS.join(', ')}。` }
         const started = Date.now()
         const deviceType = asText(args?.deviceType)
         const osVersion = asText(args?.osVersion)
@@ -69,7 +69,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
 
         if (action === 'app') {
           const appName = asText(args?.appName)
-          if (!appName) return { ok: false, action, error: 'app needs appName (the application name to scaffold)' }
+          if (!appName) return { ok: false, action, error: 'app 需要 appName:新工程的应用名' }
           // The scaffold writes into a directory of its own making, so the path is only passed when the
           // caller named one: a default would decide where a new project lands without being asked.
           const at = asText(args?.projectPath)
@@ -90,7 +90,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
 
         if (action === 'sign') {
           const project = projectRootOf(args?.projectPath, exec)
-          if (!project) return { ok: false, action, error: 'sign needs projectPath (the project to sign)' }
+          if (!project) return { ok: false, action, error: 'sign 需要 projectPath:要签名的工程' }
           if (!existsSync(project)) return { ok: false, action, error: `应用工程路径不存在:${project}` }
           // The CLI has no --project for this verb; it signs whatever project it is standing in.
           const r = await runCli([process.execPath, cli, 'signature', 'generate', ...(force ? ['--force'] : [])], { cwd: project, timeoutMs: 300000, signal: exec?.signal })
@@ -117,7 +117,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
         }
 
         if (action === 'create-instance') {
-          if (!name) return { ok: false, action, error: 'create-instance needs name (the instance to create)' }
+          if (!name) return { ok: false, action, error: 'create-instance 需要 name:新实例的名字' }
           const argv = [
             'emulator', 'create', name,
             ...(deviceType ? ['--device-type', deviceType] : []),
@@ -134,7 +134,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
         }
 
         if (action === 'delete-instance') {
-          if (!name) return { ok: false, action, error: 'delete-instance needs name (the instance to delete)' }
+          if (!name) return { ok: false, action, error: 'delete-instance 需要 name:要删除的实例名' }
           const r = await runCli([process.execPath, cli, 'emulator', 'delete', name], { timeoutMs: 120000, signal: exec?.signal })
           const out = stripAnsi(r.output)
           return {
@@ -146,7 +146,7 @@ export function makeHmosSetup(_deps: ToolDeps) {
 
         // Every action above returns, so this only keeps the function total if another is ever added and
         // forgotten here — a fall-through would answer `undefined` instead.
-        return { ok: false, action, error: `unknown action ${action}` }
+        return { ok: false, action, error: `unknown action ${action};可用:${SETUP_ACTIONS.join(', ')}。` }
       },
   }
 }

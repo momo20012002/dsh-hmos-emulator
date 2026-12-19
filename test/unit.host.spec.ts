@@ -19,6 +19,7 @@ import {
   cliFromWrapper,
   cliInstallSpec,
   cliUpdateChannel,
+  collectLogFaults,
   cropPng,
   decodePng,
   diffLines,
@@ -33,6 +34,8 @@ import {
   pageTitle,
   parseLintTable,
   parseBuildErrors,
+  parseSmoke,
+  parseJsonResult,
   deployPhase,
   parseLogLines,
   parseLayoutLine,
@@ -43,7 +46,11 @@ import {
   sliceText,
   stepSummary,
   stripAnsi,
+  stripCliNotices,
   untrackedCodeFiles,
+  VERIFY_WAIT_MAX_MS,
+  VERIFY_WAIT_MS,
+  verifyWaitOf,
   versionFromOutput,
 } from '../lib/index.js'
 
@@ -391,6 +398,21 @@ describe('pageTitle', () => {
     ].join('\n')
     expect(pageTitle(WITH_TITLE.split('\n').map(parseLayoutLine))).toBe('Sample title')
   })
+
+  it('reads a header title that a container row wraps, as a default dump prints it', () => {
+    // The emulator's own default dump (no `--mode full`, no depth) prunes NavDestination and prints
+    // the header as `Row` -> `Text`: the words sit one level below the row carrying them, so looking
+    // only at text rows answered `page: null` while `depth:2` on the same screen answered "编辑".
+    const WRAPPED = [
+      '[0,0,1320,2856]',
+      '  Image [56,189,140,273] clickable',
+      '  Row [140,194,1095,268] clickable',
+      '    Text [362,194,803,268] "我的第一座宫殿"',
+      '  Text [1095,178,1264,283] "编辑" clickable',
+      '  Text [471,1077,850,1126] "这座宫殿还没有桩点"',
+    ].join('\n')
+    expect(pageTitle(WRAPPED.split('\n').map(parseLayoutLine))).toBe('编辑')
+  })
 })
 
 describe('diffLines', () => {
@@ -439,6 +461,24 @@ describe('stepSummary', () => {
 
   it('carries the failure text, which is the reason the batch stopped', () => {
     expect(stepSummary('click', { ok: false, error: 'no layout node matching "x"' })).toBe('no layout node matching "x"')
+  })
+
+  it('explains a failure that carries no error string, as a timed-out waitFor does', () => {
+    // A timeout answers `matched` / `elapsedMs` and no `error`, so the summary used to say only
+    // "失败" — the caller got `failedAt:[1]` and nothing to act on.
+    const said = stepSummary('waitFor', { ok: false, matched: [], elapsedMs: 3186, page: '训练模式' })
+    expect(said).toContain('waitFor 失败')
+    expect(said).toContain('没等到目标')
+    expect(said).toContain('3186ms')
+    expect(said).toContain('训练模式')
+    expect(stepSummary('waitFor', { ok: false })).toBe('waitFor 失败')
+  })
+
+  it('marks a truncated summary instead of cutting mid-line', () => {
+    const tree = Array.from({ length: 20 }, (_, i) => `#${i} Text [742,433,845,507] "row ${i}"`).join('\n')
+    const said = stepSummary('layout', { ok: true, total: 20, tree })
+    expect(said).toContain('共 20 行')
+    expect(said.length).toBeLessThan(260)
   })
 
 })
@@ -989,6 +1029,181 @@ describe('devecocli upgrade target', () => {
       else process.env.DSH_HMOS_NPM = saved
       if (savedComspec === undefined) delete process.env.ComSpec
       else process.env.ComSpec = savedComspec
+    }
+  })
+})
+
+// A deploy's log window is read as text, so what counts as "went wrong" is decided here and not by
+// the caller: an ERROR/FATAL record, or a crash line hilog prints outside its own record format.
+describe('collectLogFaults', () => {
+  const RECORDS = [
+    '10-31 13:20:01.123 1000 1000 I C02c02/App: started',
+    '10-31 13:20:02.000 1000 1000 E C02c02/JSApp: TypeError: undefined is not a function',
+    '10-31 13:20:03.000 1000 1000 F C02c02/Render: FATAL: frame dropped',
+    'Fault thread: com.example.app',
+  ].join('\n')
+
+  it('keeps ERROR/FATAL records and crash lines, drops ordinary records', () => {
+    const { faults, total, crashes, byTag } = collectLogFaults(RECORDS)
+    expect(total).toBe(3)
+    expect(faults.map((f) => f.level)).toEqual(['E', 'F', 'crash'])
+    expect(faults[0].tag).toBe('JSApp')
+    expect(faults[2].summary).toContain('Fault thread')
+    // All three carry crash evidence: a throw at E level, a FATAL, a crash line.
+    expect(crashes).toBe(3)
+    // The tally covers every record, and a crash line has no tag of its own.
+    expect(byTag).toEqual({ JSApp: 1, Render: 1, crash: 1 })
+  })
+
+  // Measured on a healthy emulator launch: the app process itself writes E records about the
+  // framework (qos, window manager, config parser). Counting those as failures would report every
+  // good deploy as broken.
+  it('does not count framework ERROR noise as crash evidence', () => {
+    const noise = [
+      '10-31 13:20:02.000 1000 1000 E C02c02/CONCUR: [Interface] task 15870 apply qos failed, errno = 4',
+      '10-31 13:20:02.100 1000 1000 E C02c02/WMSAttribute: UpdateConfigurationSyncForAll: root is null',
+      '10-31 13:20:02.200 1000 1000 E C02c02/Ace: ConfigParserBase read system file failed',
+      '10-31 13:20:02.300 1000 1000 E C02c02/ResourceManager: GetColorById error id = -1',
+    ].join('\n')
+    const { faults, total, crashes, byTag } = collectLogFaults(noise)
+    expect(total).toBe(4)
+    expect(faults).toHaveLength(4)
+    expect(crashes).toBe(0)
+    expect(byTag).toEqual({ CONCUR: 1, WMSAttribute: 1, Ace: 1, ResourceManager: 1 })
+  })
+
+  it('folds repeats of one message into one entry, keeping the occurrences counted', () => {
+    const line = '10-31 13:20:02.000 1000 1000 E C02c02/JSApp: TypeError: x'
+    const { faults, total, crashes } = collectLogFaults([line, line, line].join('\n'))
+    expect(total).toBe(3)
+    expect(crashes).toBe(3)
+    expect(faults).toHaveLength(1)
+    expect(faults[0].count).toBe(3)
+  })
+
+  it('caps the list but still counts every occurrence', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `10-31 13:20:0${i % 10}.000 1000 1000 E C02c02/T: boom ${i}`)
+    const { faults, total, crashes } = collectLogFaults(lines.join('\n'))
+    expect(faults).toHaveLength(20)
+    expect(total).toBe(30)
+    expect(crashes).toBe(0)
+  })
+
+  it('finds nothing in a clean window', () => {
+    expect(collectLogFaults('10-31 13:20:01.123 1000 1000 I C02c02/App: started')).toEqual({ faults: [], total: 0, crashes: 0, byTag: {} })
+  })
+})
+
+describe('verifyWaitOf', () => {
+  it('defaults to the constant and reads seconds as seconds', () => {
+    expect(verifyWaitOf(undefined)).toEqual({ waitMs: VERIFY_WAIT_MS, clamped: false })
+    expect(verifyWaitOf(2)).toEqual({ waitMs: 2000, clamped: false })
+    expect(verifyWaitOf('5')).toEqual({ waitMs: 5000, clamped: false })
+  })
+
+  it('clamps to the documented range and reports that it did', () => {
+    expect(verifyWaitOf(60)).toEqual({ waitMs: VERIFY_WAIT_MAX_MS, clamped: true })
+    expect(verifyWaitOf(-3)).toEqual({ waitMs: 0, clamped: true })
+  })
+})
+
+// The CLI runs its own smoke check after launching: process alive, then a pHash blank-screen test.
+// Its wording is fixed (measured on 1.3.10), and the evidence paths it names are what a caller needs.
+describe('parseJsonResult', () => {
+  // Measured 11-23 on 1.3.12: `ui find` without `--all` answers one object whose own `bounds` is an
+  // array, and slicing from the first `[` to the last `]` handed back `bounds` — hmos_ui returned
+  // `node: 224` instead of the node.
+  const ONE_NODE = JSON.stringify({ id: 'PhotoBrowserDateTitle', type: 'Text', text: '2026年9月18日', bounds: [224, 150, 728, 232], clickable: false }, null, 2)
+
+  it('reads a single object as one result, keeping its own arrays inside', () => {
+    const nodes = parseJsonResult(ONE_NODE)
+    expect(nodes.length).toBe(1)
+    expect(nodes[0].id).toBe('PhotoBrowserDateTitle')
+    expect(nodes[0].bounds).toEqual([224, 150, 728, 232])
+  })
+
+  it('reads an array of nodes as they are', () => {
+    const nodes = parseJsonResult('[{"id":"a","bounds":[1,2,3,4]},{"id":"b","bounds":[5,6,7,8]}]')
+    expect(nodes.map((n) => n.id)).toEqual(['a', 'b'])
+  })
+
+  it('finds the object despite the notices the CLI appends', () => {
+    const raw = `${ONE_NODE}\nNew cli version 1.3.13-alpha available, run \`devecocli update\` to update\n`
+    const nodes = parseJsonResult(stripCliNotices(stripAnsi(raw)))
+    expect(nodes.length).toBe(1)
+    expect(nodes[0].bounds).toEqual([224, 150, 728, 232])
+  })
+
+  it('answers an empty list for output that holds no JSON', () => {
+    expect(parseJsonResult('Error: Failed to find element: Timed out (3000ms)')).toEqual([])
+    expect(parseJsonResult('')).toEqual([])
+  })
+})
+
+describe('parseSmoke', () => {
+  it('reads a pass, including the half-skipped variants', () => {
+    expect(parseSmoke('Smoke: PASS')).toEqual({ verdict: 'pass' })
+    expect(parseSmoke('Smoke: PASS (process check unavailable, smoke skipped)')).toEqual({ verdict: 'pass' })
+    expect(parseSmoke('Smoke: PASS (screenshot unavailable, blank check skipped)')).toEqual({ verdict: 'pass' })
+  })
+
+  it('keeps the evidence path a crashed launch names', () => {
+    const out = [
+      'Smoke: FAIL_CRASH',
+      'app process exited unexpectedly (bundle=com.example.vproj, device=127.0.0.1:5555).',
+      'crash_log: /project/.hvigor/smoke/run-1/crash.log',
+    ].join('\n')
+    expect(parseSmoke(out)).toEqual({ verdict: 'fail_crash', crashLog: '/project/.hvigor/smoke/run-1/crash.log' })
+  })
+
+  it('keeps the screenshot a blank screen names', () => {
+    const out = [
+      'Smoke: FAIL_BLANK',
+      'blank screen (bundle=com.example.vproj, device=127.0.0.1:5555).',
+      'screenshot: /project/.hvigor/smoke/run-2/blank.png',
+    ].join('\n')
+    expect(parseSmoke(out)).toEqual({ verdict: 'fail_blank', screenshot: '/project/.hvigor/smoke/run-2/blank.png' })
+  })
+
+  it('answers null when the check did not run', () => {
+    expect(parseSmoke('Build completed successfully.')).toBeNull()
+    expect(parseSmoke('')).toBeNull()
+  })
+})
+
+// Every CLI answer carries the CLI's own lines: a version notice, and — while the doc set is
+// prepared on demand — a progress pair. They are not part of any answer, and one of them was parsed
+// as a document entry before this filter existed.
+describe('stripCliNotices', () => {
+  it('drops the version notice, the docs progress pair and colour frames', () => {
+    const raw = [
+      '\u001b[36m- Documentation is being prepared…\u001b[39m',
+      '\u001b[32m√ Documentation ready.\u001b[39m',
+      'sample/doc-2',
+      '  Title: Real doc',
+      '',
+      '\u001b[36mNew docs version 1.3.10 available, run `devecocli docs update` to upgrade\u001b[39m',
+    ].join('\n')
+    const out = stripCliNotices(raw)
+    expect(out).toContain('Title: Real doc')
+    expect(out).not.toContain('Documentation')
+    expect(out).not.toContain('New docs version')
+    expect(out).not.toContain('\u001b')
+  })
+
+  it('keeps a plain answer unchanged', () => {
+    expect(stripCliNotices('line one\nline two')).toBe('line one\nline two')
+  })
+
+  // Measured 11-23 on 1.3.12: `ui window list` ends with a notice worded `New cli version …`,
+  // which the `new (docs )?version` form missed and left in hmos_ui's `tail`.
+  it('drops every wording of the update notice, including one with a word before version', () => {
+    for (const notice of [
+      'New version 1.3.5 available, run `devecocli update` to upgrade',
+      'New cli version 1.3.13-alpha available, run `devecocli update` to update',
+      'New docs version 1.3.10 available, run `devecocli docs update` to upgrade',
+    ]) {
+      expect(stripCliNotices(`[{"id":1}]\n${notice}\n`).trim()).toBe('[{"id":1}]')
     }
   })
 })

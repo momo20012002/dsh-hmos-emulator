@@ -4,7 +4,7 @@ import { codeStatusFiles, lintScope } from '../git.js'
 import { lintOutcome, parseLintTable } from '../parsers/lint.js'
 import { PROJECT_MARK, projectRootOf } from '../workspace.js'
 import { resolveDevecoCli, runCli, throwIfAborted } from '../toolchain.js'
-import { stripAnsi } from '../parsers/devecocli.js'
+import { stripCliNotices } from '../parsers/devecocli.js'
 import { tailText } from '../text.js'
 import { TOOL_OUT_SCHEMA, toolRender } from '../shots.js'
 import { PROJECT_ROOT } from './schema.js'
@@ -38,7 +38,7 @@ export function makeHmosLint(_deps: ToolDeps) {
         const cli = resolveDevecoCli()
         if (!cli) return { ok: false, error: 'devecocli not found; install @deveco/deveco-cli or set DSH_HMOS_DEVECO_CLI' }
         const project = projectRootOf(args?.projectPath, exec)
-        if (!project) return { ok: false, error: 'projectPath is required' }
+        if (!project) return { ok: false, error: 'projectPath 必填:工程根目录' }
         if (!existsSync(project)) return { ok: false, error: `应用工程路径不存在:${project}` }
         if (!existsSync(join(project, PROJECT_MARK))) {
           return { ok: false, error: `未找到 ${PROJECT_MARK}:已按 ${project} 查找(传目录时请给工程根,相对路径按会话工作区解析)。` }
@@ -48,7 +48,7 @@ export function makeHmosLint(_deps: ToolDeps) {
         // project's files first. Absent means lint; a value that is present must be one of the three.
         const askedKind = typeof args?.kind === 'string' && args.kind.trim() ? args.kind.trim() : 'lint'
         if (askedKind !== 'lint' && askedKind !== 'arkts' && askedKind !== 'compat') {
-          return { ok: false, error: `kind takes lint, arkts or compat, not ${askedKind}` }
+          return { ok: false, error: `kind 只接受 lint、arkts、compat,收到 ${askedKind}` }
         }
         const kind = askedKind
         if (kind !== 'lint') {
@@ -59,7 +59,7 @@ export function makeHmosLint(_deps: ToolDeps) {
           if (kind === 'arkts') {
             const argv = [process.execPath, cli, 'check', 'arkts', '--project', project, ...(asBool(args?.fix) ? ['--fix'] : [])]
             const r = await runCli(argv, { cwd: project, timeoutMs: 300000, signal: exec?.signal })
-            const out = stripAnsi(r.output)
+            const out = stripCliNotices(r.output)
             return {
               ok: r.code === 0, kind, projectPath: project, code: r.code, timedOut: r.timedOut === true,
               durationMs: Date.now() - started, tail: tailText(out, r.code === 0 ? 6 : 30),
@@ -74,12 +74,12 @@ export function makeHmosLint(_deps: ToolDeps) {
             const listed = await runCli([process.execPath, cli, 'check', 'compat', 'versions'], { timeoutMs: 60000, signal: exec?.signal })
             return {
               ok: false, kind, projectPath: project,
-              error: 'compat needs sourceVersion and targetVersion',
-              versions: tailText(stripAnsi(listed.output), 30),
+              error: 'compat 需要 sourceVersion 与 targetVersion:下面是 CLI 接受的版本,照着传',
+              versions: tailText(stripCliNotices(listed.output), 30),
             }
           }
           const r = await runCli([process.execPath, cli, 'check', 'compat', '--source-version', sourceVersion, '--target-version', targetVersion], { cwd: project, timeoutMs: 300000, signal: exec?.signal })
-          const out = stripAnsi(r.output)
+          const out = stripCliNotices(r.output)
           return {
             ok: r.code === 0, kind, projectPath: project, code: r.code, timedOut: r.timedOut === true,
             durationMs: Date.now() - started, sourceVersion, targetVersion,
@@ -91,7 +91,7 @@ export function makeHmosLint(_deps: ToolDeps) {
         // refused here instead of quietly becoming `changed`.
         const askedScope = typeof args?.scope === 'string' && args.scope.trim() ? args.scope.trim() : 'changed'
         if (askedScope !== 'changed' && askedScope !== 'all') {
-          return { ok: false, error: `scope takes changed or all, not ${askedScope}` }
+          return { ok: false, error: `scope 只接受 changed、all,收到 ${askedScope}` }
         }
         let full = askedScope === 'all'
         let escalated = false
@@ -120,7 +120,7 @@ export function makeHmosLint(_deps: ToolDeps) {
         const r = await runCli(argv, { cwd: project, timeoutMs: full ? 600000 : 300000, signal: exec?.signal })
         // Same toolchain, same colour frames as a build: the table parser and the raw tail both read
         // better without them.
-        const out = stripAnsi(r.output)
+        const out = stripCliNotices(r.output)
         const { findings, summary } = parseLintTable(out)
         const bySeverity = (want: string) => findings.filter((f) => f.severity === want)
         const errors = bySeverity('Error')

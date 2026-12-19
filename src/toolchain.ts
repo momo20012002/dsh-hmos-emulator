@@ -418,6 +418,12 @@ export function runCliStream(argv: string[], { cwd, timeoutMs = 120000, onChunk,
  * along after the JSON), which makes the whole output unparseable — the array therefore has to be sliced out
  * rather than parsed from the ends of the string. `api['emu.list']` has always done this; the helpers built
  * on this one did not, so a real device's instances parsed to [].
+ *
+ * Only for a command that always answers an array. Slicing from the first `[` to the last `]` cuts the first
+ * array it meets, which is the outer one only while that is what the output starts with — an answer that is
+ * a single object carrying any array of its own (`ui find` without `--all` reports `bounds`) yields that
+ * inner array instead. Use `parseJsonResult` wherever the shape is not guaranteed, and check with the real
+ * command (1.3.12: `emulator list` and `ui window list` do answer arrays).
  */
 export function parseJsonArray(output) {
   const text = stripAnsi(String(output ?? ''))
@@ -430,6 +436,39 @@ export function parseJsonArray(output) {
   } catch {
     return []
   }
+}
+
+/**
+ * Parse a devecocli `--format json` result that may be one object or an array of them; [] on failure.
+ *
+ * `ui find` answers a single hit with an object and `--all` with an array, and that object carries its own
+ * `bounds` array. Slicing from the first `[` to the last `]` — what `parseJsonArray` does for the list-shaped
+ * commands — therefore returned `bounds` instead of the node (measured on 1.3.12: `node: 224` rather than
+ * `{id, type, text, bounds: [224, …]}`). The whole text is tried first here, and the bracket slice stays as
+ * the fallback for the CLI notices that ride along after the JSON.
+ */
+export function parseJsonResult(output) {
+  const text = stripAnsi(String(output ?? '')).trim()
+  const direct = firstJsonValue(text)
+  if (direct !== undefined) return Array.isArray(direct) ? direct : [direct]
+  return parseJsonArray(text)
+}
+
+/** The first complete JSON value in a string, skipping any chatter before it; undefined when none parses. */
+function firstJsonValue(text) {
+  for (const [open, close] of [['{', '}'], ['[', ']']]) {
+    const start = text.indexOf(open)
+    if (start < 0) continue
+    const end = text.lastIndexOf(close)
+    if (end <= start) continue
+    try {
+      const value = JSON.parse(text.slice(start, end + 1))
+      if (value && typeof value === 'object') return value
+    } catch {
+      // A closer of the other bracket kind ends the last complete value; try the other shape.
+    }
+  }
+  return undefined
 }
 
 /**
@@ -487,7 +526,7 @@ export async function waitDeviceReady(cli, name, { timeoutMs = 120000, intervalM
 
 // ── API methods ─────────────────────────────────────────────────────────
 
-/** Serial of the first running emulator (default target for emu_ui). */
+/** Serial of the first running emulator (default target for hmos_ui). */
 export async function firstRunningSerial(cli) {
   const r = await runCli([process.execPath, cli, 'emulator', 'list', '--format', 'json'], { timeoutMs: 20000 })
   const inst = parseJsonArray(r.output).find((it) => it && typeof it.serial === 'string' && it.serial && /running/i.test(String(it.status)))

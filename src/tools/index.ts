@@ -12,10 +12,12 @@ import type { ToolDeps } from './deps.js'
 
 export function createToolDefs(api, ctx = null) {
   const lastLayout = new Map<string, LayoutLine[]>()
+  const layoutGen = new Map<string, number>()
+  const lastLayoutNames = new Map<string, Map<number, Map<number, string>>>()
   const lastRender = new Map<string, string[]>()
   const lastDump = new Map<string, string[]>()
   const lastShot = new Map<string, { path: string; clip?: { x: number; y: number; w: number; h: number } }>()
-  const deps: ToolDeps = { api, ctx, lastLayout, lastRender, lastDump, lastShot }
+  const deps: ToolDeps = { api, ctx, lastLayout, layoutGen, lastLayoutNames, lastRender, lastDump, lastShot }
   const hmosLog = makeHmosLog(deps)
   return [
     makeEmu(deps),
